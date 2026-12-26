@@ -15,8 +15,7 @@ use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 // Empty page used to initialize the small free pages array
-// mut is useless here
-pub(crate) static mut MI_PAGE_EMPTY: MiPage = MiPage {
+pub(crate) static MI_PAGE_EMPTY: MiPage = MiPage {
     segment_idx: 0,
     segment_in_use: false,
     is_reset: false,
@@ -36,7 +35,7 @@ pub(crate) static mut MI_PAGE_EMPTY: MiPage = MiPage {
 
 macro_rules! MI_SMALL_PAGES_EMPTY {
     () => {
-        unsafe { MI_INIT![&MI_PAGE_EMPTY as *const MiPage as *mut MiPage; 130] }
+        MI_INIT![&MI_PAGE_EMPTY as *const MiPage as *mut MiPage; 130]
     };
 }
 
@@ -213,7 +212,7 @@ pub(crate) fn mi_random_shuffle(mut x: usize) -> usize {
 
 pub(crate) fn mi_random_init(seed: usize) -> usize {
     // Hopefully, ASLR makes our function address random
-    let mut x = mi_random_init as usize;
+    let mut x = mi_random_init as *const () as usize;
     x ^= seed;
 
     // xor with high res time
@@ -235,6 +234,7 @@ pub(crate) fn mi_random_init(seed: usize) -> usize {
 /* -----------------------------------------------------------
   Initialization and freeing of the thread local heaps
 ----------------------------------------------------------- */
+#[repr(C)]
 struct MiThreadData {
     pub(crate) heap: MiHeap,
     pub(crate) tld: MiTld,

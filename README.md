@@ -59,7 +59,7 @@ For a deep dive into the underlying allocator algorithms and paper analysis, see
 | `src/heap.rs` | `src/heap.c` | Thread-local heap creation, collection (`Normal` / `Force` / `Abandon`), and page visitor traversal |
 | `src/os.rs` | `src/os.c` | Unix virtual memory primitives (`mmap`, `munmap`, `madvise` with `MADV_DONTNEED` / `MADV_FREE`) and aligned region reservation |
 | `src/init.rs` | `src/init.c` | Static empty page/heap sentinels, process init/exit (`ctor`/`dtor`), and `pthread` TLS destructor registration |
-| `src/lib.rs` | `include/mimalloc.h` | Crate entry point, public exports (`mi_malloc`, `mi_free`), typed allocation macros (`mi_malloc_tp!`, etc.), and tests |
+| `src/lib.rs` | `include/mimalloc.h` | Crate entry point, public exports (`mi_malloc`, `mi_zalloc`, `mi_free`, `mi_usable_size`), typed allocation macros (`mi_malloc_tp!`, etc.), and multi-threaded test suite |
 
 ---
 

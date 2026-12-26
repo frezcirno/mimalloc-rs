@@ -40,8 +40,9 @@ pub(crate) unsafe fn mi_page_use_delayed_free(page: *mut MiPage, enable: bool) {
     let mut tfreex: MiThreadFree;
 
     loop {
-        tfreex = (*page).thread_free.clone();
         tfree = (*page).thread_free.clone();
+        tfreex = MiThreadFree::new();
+        tfreex.store(tfree.load());
         tfreex.set_delayed(if enable {
             MiUseDelayedFree
         } else {
@@ -58,7 +59,7 @@ pub(crate) unsafe fn mi_page_use_delayed_free(page: *mut MiPage, enable: bool) {
 
         if !(*page)
             .thread_free
-            .compare_exchange(tfreex.load(), tfree.load())
+            .compare_exchange(tfree.load(), tfreex.load())
             .is_ok()
         {
             continue;
@@ -81,13 +82,14 @@ pub(crate) unsafe fn mi_page_thread_free_collect(page: *mut MiPage) {
     let mut tfreex: MiThreadFree;
 
     loop {
-        tfreex = (*page).thread_free.clone();
         tfree = (*page).thread_free.clone();
+        tfreex = MiThreadFree::new();
+        tfreex.store(tfree.load());
         head = ((tfree.head() as usize) << MI_TF_PTR_SHIFT) as usize as *mut MiBlock;
         tfreex.set_head(0);
         if (*page)
             .thread_free
-            .compare_exchange(tfreex.load(), tfree.load())
+            .compare_exchange(tfree.load(), tfreex.load())
             .is_ok()
         {
             break;
@@ -104,11 +106,12 @@ pub(crate) unsafe fn mi_page_thread_free_collect(page: *mut MiPage) {
     let mut tail = head;
 
     loop {
-        tail = mi_block_next(page, tail) as _;
-        if tail.is_null() {
+        let next = mi_block_next(page, tail) as *mut MiBlock;
+        if next.is_null() {
             break;
         }
         count += 1;
+        tail = next;
     }
 
     // Prepend to the free list
@@ -460,6 +463,7 @@ pub(crate) unsafe fn mi_page_queue_find_free_ex(
     let mut page = (*pq).first;
 
     while !page.is_null() {
+        let next = (*page).next;
         // 0. collect freed blocks by us and other threads
         _mi_page_free_collect(page);
 
@@ -475,7 +479,7 @@ pub(crate) unsafe fn mi_page_queue_find_free_ex(
                     _mi_page_free(rpage, pq, false);
                 }
                 rpage = page;
-                page = (*page).next;
+                page = next;
                 continue; // Keep looking
             } else {
                 break; // Use this page
@@ -494,7 +498,7 @@ pub(crate) unsafe fn mi_page_queue_find_free_ex(
         mi_assert_internal(!(*page).flags.in_full() && !mi_page_immediate_available(page));
         mi_page_to_full(page, pq);
 
-        page = (*page).next;
+        page = next;
     } // for each page
 
     if page.is_null() {

@@ -6,7 +6,7 @@ use crate::types::{
     MiHeap, MiPage, MiPageQueue, MI_BIN_FULL, MI_BIN_HUGE, MI_LARGE_SIZE_MAX, MI_LARGE_WSIZE_MAX,
 };
 use crate::MI_SMALL_SIZE_MAX;
-use std::ptr::{addr_of_mut, null_mut};
+use std::ptr::{addr_of, addr_of_mut, null_mut};
 
 /* -----------------------------------------------------------
   Queue query
@@ -123,7 +123,7 @@ pub(crate) unsafe fn mi_heap_queue_first_update(heap: *mut MiHeap, pq: *const Mi
     }
     let mut page = (*pq).first;
     if (*pq).first.is_null() {
-        page = addr_of_mut!(MI_PAGE_EMPTY);
+        page = addr_of!(MI_PAGE_EMPTY) as *mut MiPage;
     }
 
     // find index in the right direct page array

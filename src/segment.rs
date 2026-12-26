@@ -332,7 +332,7 @@ unsafe fn mi_segment_cache_insert(segment: *mut MiSegment, tld: *mut MiSegmentsT
 pub(crate) unsafe fn _mi_segment_thread_collect(tld: *mut MiSegmentsTld) {
     let mut segment = mi_segment_cache_find(tld, 0);
     while !segment.is_null() {
-        mi_segment_os_free(segment, MI_SEGMENT_SIZE, tld);
+        mi_segment_os_free(segment, (*segment).segment_size, tld);
         segment = mi_segment_cache_find(tld, 0);
     }
     mi_assert_internal((*tld).cache_count == 0 && (*tld).cache_size == 0);
@@ -387,7 +387,7 @@ unsafe fn mi_segment_alloc(
 
     mi_assert_internal((segment as usize) % MI_SEGMENT_SIZE == 0);
 
-    std::ptr::write_bytes(segment, 0, info_size);
+    std::ptr::write_bytes(segment as *mut u8, 0, info_size);
 
     (*segment).page_kind = page_kind;
     (*segment).capacity = capacity;
@@ -535,8 +535,8 @@ pub(crate) unsafe fn _mi_segment_page_free(
 // live blocks (reached through other threads). Such segments
 // are "abandoned" and will be reclaimed by other threads to
 // reuse their pages and/or free them eventually
-static mut ABANDONED: AtomicPtr<MiSegment> = AtomicPtr::new(null_mut());
-static mut ABANDONED_COUNT: AtomicUsize = AtomicUsize::new(0);
+static ABANDONED: AtomicPtr<MiSegment> = AtomicPtr::new(null_mut());
+static ABANDONED_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 unsafe fn mi_segment_abandon(segment: *mut MiSegment, tld: *mut MiSegmentsTld) {
     mi_assert_internal((*segment).used == (*segment).abandoned);
@@ -557,16 +557,13 @@ unsafe fn mi_segment_abandon(segment: *mut MiSegment, tld: *mut MiSegmentsTld) {
 
     // all pages in the segment are abandoned; add it to the abandoned list
     (*segment).thread_id = 0;
-    while !ABANDONED
-        .compare_exchange(
-            segment,
-            (*segment).abandoned_next,
-            Ordering::Relaxed,
-            Ordering::SeqCst,
-        )
-        .is_ok()
-    {
-        (*segment).abandoned_next = ABANDONED.load(Ordering::Relaxed);
+    let mut next = ABANDONED.load(Ordering::Relaxed);
+    loop {
+        (*segment).abandoned_next = next;
+        match ABANDONED.compare_exchange(next, segment, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => break,
+            Err(actual) => next = actual,
+        }
     }
     ABANDONED_COUNT.fetch_add(1, Ordering::Relaxed);
 }
@@ -602,18 +599,18 @@ pub(crate) unsafe fn _mi_segment_try_reclaim_abandoned(
     // for `atmost` `reclaimed` abandoned segments...
     while atmost > reclaimed {
         // try to claim the head of the abandoned segments
-        let mut segment = ABANDONED.load(Ordering::Relaxed);
+        let mut segment = ABANDONED.load(Ordering::Acquire);
         while !segment.is_null()
             && !ABANDONED
                 .compare_exchange(
                     segment,
                     (*segment).abandoned_next,
-                    Ordering::Relaxed,
-                    Ordering::SeqCst,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
                 )
                 .is_ok()
         {
-            segment = ABANDONED.load(Ordering::Relaxed);
+            segment = ABANDONED.load(Ordering::Acquire);
         }
         if segment.is_null() {
             break;

@@ -318,6 +318,7 @@ pub(crate) struct MiHeap {
     pub(crate) no_reclaim: bool,  // `true` if this heap should not reclaim abandoned pages
 }
 
+unsafe impl Sync for MiPage {}
 unsafe impl Sync for MiHeap {}
 
 // ------------------------------------------------------
